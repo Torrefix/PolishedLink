@@ -7,7 +7,7 @@
 const APP_VERSION = '3.0';
 const SERVER = location.hostname === 'localhost'
   ? 'ws://127.0.0.1:8787'
-  : 'wss://polished-link.SOTTODOMINIO.workers.dev';
+  : 'wss://polished-link.lumea-a1111.workers.dev';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const HASH_EVERY = 120; // ogni quanti frame confrontare lo stato
 
