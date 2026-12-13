@@ -118,8 +118,10 @@ function pushAudio() {
   const n = M._pl_audio_len(active);
   if (!n) return;
   const src = new Int16Array(M.HEAP16.buffer, M._pl_audio(active), n * 2);
-  const out = new Float32Array(n * 2);
-  for (let i = 0; i < out.length; i++) out[i] = src[i] / 32768;
+  const m = Math.floor(n / speed), out = new Float32Array(m * 2);
+  for (let i = 0; i < m; i++) { // a velocità alta l'audio viene accelerato
+    out[i * 2] = src[i * speed * 2] / 32768; out[i * 2 + 1] = src[i * speed * 2 + 1] / 32768;
+  }
   M._pl_audio_clear(active);
   audio.node.port.postMessage(out, [out.buffer]);
 }
@@ -130,9 +132,9 @@ function frame(t) {
   if (!running) return;
   requestAnimationFrame(frame);
   if (!last) last = t;
-  acc += (t - last) / 1000 * FPS;
+  acc += (t - last) / 1000 * FPS * speed;
   last = t;
-  if (acc > 4) acc = 4; // dopo uno stallo non rincorrere
+  if (acc > 4 * speed) acc = 4 * speed; // dopo uno stallo non rincorrere
   let n = 0;
   while (acc >= 1) {
     M._pl_set_keys(0, active === 0 ? keys : 0);
@@ -150,7 +152,7 @@ function frame(t) {
   }
 }
 function resume() {
-  if (!ready || running || document.hidden || !$('overlay').hidden) return;
+  if (!ready || running || document.hidden || !$('sheet-wrap').hidden) return;
   running = true; last = 0; acc = 0;
   audioUnlock();
   requestAnimationFrame(frame);
@@ -253,7 +255,7 @@ addEventListener('pointermove', (e) => {
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => {
   if (touches.delete(e.pointerId)) refresh();
 });
-document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (!e.target.closest('#sheet')) e.preventDefault(); }, { passive: false });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -269,47 +271,113 @@ function onKey(e) {
 }
 addEventListener('keydown', onKey); addEventListener('keyup', onKey);
 
-// ---------- Menu / ROM ----------
-function showOverlay(msg, canPlay, canClose) {
-  pause();
-  $('msg').textContent = msg;
-  $('play').hidden = !canPlay;
-  $('close').hidden = !canClose;
-  $('link').hidden = !ready;
-  $('link').textContent = linkMode ? 'Torna a una console' : 'Cavo link (prova su questo telefono)';
-  $('link-note').hidden = !ready || linkMode;
-  $('overlay').hidden = false;
-}
-function hideOverlay() { $('overlay').hidden = true; resume(); }
+// ---------- Velocità ----------
+let speed = 1;
+$('speed-btn').addEventListener('click', () => {
+  speed = speed === 3 ? 1 : speed + 1;
+  $('speed-btn').textContent = speed + '×';
+  $('speed-btn').classList.toggle('on', speed > 1);
+  audioUnlock();
+});
 
-$('rom-input').addEventListener('change', async (e) => {
+// ---------- Avvisi ----------
+let toastTimer;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text; t.hidden = false;
+  requestAnimationFrame(() => t.classList.add('show'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.remove('show'); setTimeout(() => (t.hidden = true), 250); }, 1600);
+}
+
+// ---------- Stati salvati ----------
+const SLOTS = 4;
+function when(ts) {
+  const d = new Date(ts), now = new Date();
+  const hm = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return 'Oggi, ' + hm;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return 'Ieri, ' + hm;
+  return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + ', ' + hm;
+}
+async function renderSlots() {
+  const box = $('slots');
+  box.innerHTML = '';
+  $('slots-off').hidden = !linkMode;
+  for (let i = 0; i < SLOTS; i++) {
+    const s = await dbGet('state-' + i);
+    const el = document.createElement('div');
+    el.className = 'slot' + (s ? '' : ' empty') + (linkMode ? ' off' : '');
+    el.innerHTML = `<div class="thumb">${s ? `<img src="${s.thumb}" alt="">` : '<span>Vuoto</span>'}</div>
+      <div class="meta"><b>Slot ${i + 1}</b><small>${s ? when(s.time) : '—'}</small></div>
+      <div class="acts"><button data-act="save">Salva</button><button data-act="load" ${s ? '' : 'disabled'}>Carica</button></div>`;
+    el.querySelector('[data-act=save]').onclick = () => saveState(i);
+    el.querySelector('[data-act=load]').onclick = () => loadState(i);
+    box.append(el);
+  }
+}
+async function saveState(i) {
+  if (!ready || linkMode) return;
+  const n = M._pl_state_size(0), p = M._pl_alloc(n);
+  M._pl_state_save(0, p);
+  const data = M.HEAPU8.slice(p, p + n).buffer;
+  M._pl_free(p);
+  await dbSet('state-' + i, { data, thumb: $('screen').toDataURL('image/png'), time: Date.now() });
+  closeSheet();
+  toast(`Salvato nello slot ${i + 1}`);
+}
+async function loadState(i) {
+  if (!ready || linkMode) return;
+  const s = await dbGet('state-' + i);
+  if (!s) return;
+  const p = copyIn(new Uint8Array(s.data));
+  const rc = M._pl_state_load(0, p, s.data.byteLength);
+  M._pl_free(p);
+  closeSheet();
+  toast(rc === 0 ? `Caricato lo slot ${i + 1}` : 'Questo stato non è compatibile con la ROM');
+}
+
+// ---------- Menu a pannello ----------
+function sheetOpen() { return !$('sheet-wrap').hidden; }
+async function openSheet() {
+  pause();
+  $('link-label').textContent = linkMode ? 'Scollega il cavo link' : 'Cavo link';
+  $('link-sub').textContent = linkMode
+    ? 'Torna a una sola console'
+    : 'Prova su questo telefono: una seconda console con una copia del tuo salvataggio (non viene salvata). Tocca uno schermo per comandarla.';
+  await renderSlots();
+  $('sheet-wrap').hidden = false;
+  requestAnimationFrame(() => $('sheet-wrap').classList.add('open'));
+}
+function closeSheet() {
+  $('sheet-wrap').classList.remove('open');
+  setTimeout(() => { $('sheet-wrap').hidden = true; resume(); }, 220);
+}
+$('menu-btn').addEventListener('click', () => { audioUnlock(); openSheet(); });
+$('sheet-close').addEventListener('click', closeSheet);
+$('sheet-bg').addEventListener('click', closeSheet);
+$('link').addEventListener('click', async () => {
+  $('sheet-wrap').classList.remove('open'); $('sheet-wrap').hidden = true;
+  await startGame(romData, !linkMode);
+});
+
+// ---------- ROM ----------
+for (const input of document.querySelectorAll('.rom-input')) input.addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
   const bytes = new Uint8Array(await f.arrayBuffer());
   if (bytes.length < 0x8000 || !(bytes[0x143] & 0x80)) {
-    showOverlay('Questo file non sembra una ROM Game Boy Color.', false, ready);
+    if (sheetOpen()) { closeSheet(); toast('Questo file non è una ROM Game Boy Color'); }
+    else $('start-msg').textContent = 'Questo file non sembra una ROM Game Boy Color. Riprova.';
     return;
   }
   await flushSave(false);
   await dbSet('rom', bytes.buffer);
-  $('overlay').hidden = true;
-  ready = false; running = false;
+  $('start').hidden = true;
+  $('sheet-wrap').classList.remove('open'); $('sheet-wrap').hidden = true;
   await startGame(bytes);
 });
-$('play').addEventListener('click', async () => {
-  $('overlay').hidden = true;
-  if (ready) return resume();
-  audioInit();
-  const rom = await dbGet('rom');
-  await startGame(new Uint8Array(rom));
-});
-$('close').addEventListener('click', hideOverlay);
-$('link').addEventListener('click', async () => {
-  $('overlay').hidden = true;
-  await startGame(romData, !linkMode);
-});
-$('menu-btn').addEventListener('click', () => showOverlay('Partita in pausa.', true, false));
 
 // ---------- Avvio ----------
 (async () => {
@@ -321,6 +389,6 @@ $('menu-btn').addEventListener('click', () => showOverlay('Partita in pausa.', t
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   }
   const rom = await dbGet('rom');
-  // serve un tocco per sbloccare l'audio, quindi mostriamo sempre "Gioca"
-  showOverlay(rom ? 'Pronto.' : 'Carica la ROM .gbc di Polished Crystal dal telefono.', !!rom, false);
+  if (rom) await startGame(new Uint8Array(rom)); // l'audio parte al primo tocco
+  else $('start').hidden = false;
 })();

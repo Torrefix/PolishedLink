@@ -162,3 +162,8 @@ EMSCRIPTEN_KEEPALIVE int pl_save_write(int i, uint8_t *buf, size_t size) { retur
 EMSCRIPTEN_KEEPALIVE void pl_save_load(int i, uint8_t *buf, size_t size) { GB_load_battery_from_buffer(con[i].gb, buf, size); }
 EMSCRIPTEN_KEEPALIVE int pl_save_dirty(int i) { return GB_get_battery_dirty(con[i].gb); }
 EMSCRIPTEN_KEEPALIVE void pl_save_clean(int i) { GB_clear_battery_dirty(con[i].gb); }
+
+// Stati salvati (istantanee complete della console)
+EMSCRIPTEN_KEEPALIVE size_t pl_state_size(int i) { return GB_get_save_state_size(con[i].gb); }
+EMSCRIPTEN_KEEPALIVE void pl_state_save(int i, uint8_t *buf) { GB_save_state_to_buffer(con[i].gb, buf); }
+EMSCRIPTEN_KEEPALIVE int pl_state_load(int i, const uint8_t *buf, size_t size) { return GB_load_state_from_buffer(con[i].gb, buf, size); }

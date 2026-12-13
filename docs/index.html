@@ -34,21 +34,39 @@
       <div class="pill" data-key="7"><i></i><span>START</span></div>
     </div>
   </section>
-  <button id="menu-btn" aria-label="Menu"><i></i><i></i><i></i></button>
+  <button id="speed-btn" class="corner" aria-label="Velocità">1×</button>
+  <button id="menu-btn" class="corner" aria-label="Menu"><i></i><i></i><i></i></button>
 </main>
 
-<div id="overlay" hidden>
-  <div class="card">
-    <div class="logo"></div>
-    <h1>Polished</h1>
-    <p id="msg">Carica la ROM .gbc di Polished Crystal dal telefono.</p>
-    <button id="play" hidden>Gioca</button>
-    <button id="link" hidden></button>
-    <p id="link-note" class="note" hidden>Accende una seconda console collegata col cavo, che parte da una copia del tuo salvataggio e non viene salvata. Tocca uno schermo per comandare quella console.</p>
-    <label class="file">Scegli ROM<input id="rom-input" type="file" accept=".gbc,.gb,application/octet-stream"></label>
-    <button id="close" hidden>Chiudi</button>
+<!-- Prima apertura: scelta della ROM -->
+<div id="start" hidden>
+  <div class="logo"></div>
+  <h1>Polished</h1>
+  <p id="start-msg">Scegli il file .gbc di Polished Crystal salvato sul telefono.</p>
+  <label class="big-btn">Scegli ROM<input class="rom-input" type="file" accept=".gbc,.gb,application/octet-stream"></label>
+</div>
+
+<!-- Menu a pannello -->
+<div id="sheet-wrap" hidden>
+  <div id="sheet-bg"></div>
+  <div id="sheet">
+    <div class="grab"></div>
+    <div class="sheet-head">
+      <h2>Menu</h2>
+      <button id="sheet-close">Fatto</button>
+    </div>
+    <h3>Stati salvati</h3>
+    <p id="slots-off" class="note" hidden>Non disponibili mentre il cavo link è collegato.</p>
+    <div id="slots"></div>
+    <h3>Opzioni</h3>
+    <div class="group">
+      <button class="row" id="link"><span id="link-label"></span><small id="link-sub"></small></button>
+      <label class="row">Cambia ROM<input class="rom-input" type="file" accept=".gbc,.gb,application/octet-stream"></label>
+    </div>
   </div>
 </div>
+
+<div id="toast" hidden></div>
 
 <script src="core.js"></script>
 <script src="app.js"></script>
