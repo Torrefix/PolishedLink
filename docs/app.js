@@ -35,7 +35,7 @@ let online = null; // sessione online in corso (vedi online.js)
 const myCon = () => (online ? online.slot : 0); // la console che è tua (e che si salva)
 const twoConsoles = () => linkMode || !!online;
 const screens = [$('screen'), $('screen2')].map((c) => {
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { alpha: false });
   return { c, ctx, img: ctx.createImageData(160, 144) };
 });
 
