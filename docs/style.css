@@ -1,0 +1,76 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; background: #111; color: #eee;
+  font-family: -apple-system, system-ui, sans-serif;
+  overflow: hidden; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+#app {
+  position: fixed; inset: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: flex; flex-direction: column;
+}
+#screen-wrap { display: flex; justify-content: center; align-items: center; padding: 8px; }
+#screen {
+  width: min(100%, calc((100vh - 320px) * 160 / 144));
+  aspect-ratio: 160 / 144;
+  image-rendering: pixelated; background: #000; display: block;
+}
+#pad {
+  flex: 1; position: relative; touch-action: none;
+  min-height: 260px;
+}
+#dpad {
+  position: absolute; left: 6%; top: 18%;
+  width: 150px; height: 150px;
+}
+#dpad span { position: absolute; background: #333; border-radius: 6px; }
+#dpad .u, #dpad .d { left: 50px; width: 50px; height: 55px; }
+#dpad .u { top: 0; } #dpad .d { bottom: 0; }
+#dpad .l, #dpad .r { top: 50px; width: 55px; height: 50px; }
+#dpad .l { left: 0; } #dpad .r { right: 0; }
+#dpad::after { content: ""; position: absolute; left: 50px; top: 50px; width: 50px; height: 50px; background: #333; }
+#dpad span.on { background: #555; }
+#ab { position: absolute; right: 5%; top: 18%; width: 170px; height: 130px; }
+.btn {
+  position: absolute; width: 72px; height: 72px; border-radius: 50%;
+  background: #8b1d3a; color: #fff8; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 20px;
+}
+#ab .btn:nth-child(1) { left: 0; bottom: 0; }
+#ab .btn:nth-child(2) { right: 0; top: 0; }
+#ss { position: absolute; left: 0; right: 0; bottom: 6%; display: flex; justify-content: center; gap: 28px; }
+.pill {
+  padding: 10px 18px; border-radius: 20px; background: #333; color: #fff8;
+  font-size: 12px; font-weight: 700; letter-spacing: 1px;
+}
+.btn.on { background: #c0305a; } .pill.on { background: #555; }
+#menu-btn {
+  position: absolute; right: calc(env(safe-area-inset-right) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px);
+  background: none; border: none; color: #fff6; font-size: 22px; padding: 8px;
+}
+
+@media (orientation: landscape) {
+  #app { flex-direction: row; }
+  #screen-wrap { position: absolute; inset: 0; pointer-events: none; }
+  #screen { width: auto; height: calc(100% - 8px); max-width: calc(100vw - 400px); object-fit: contain; }
+  #pad { position: absolute; inset: 0; }
+  #dpad { left: max(3%, env(safe-area-inset-left)); top: 30%; }
+  #ab { right: max(3%, env(safe-area-inset-right)); top: 30%; }
+  #ss { bottom: 4%; left: auto; right: auto; width: 100%; }
+}
+
+#overlay {
+  position: fixed; inset: 0; background: #000c; display: flex; align-items: center; justify-content: center; z-index: 10;
+}
+#overlay[hidden] { display: none; }
+.card { background: #1c1c1c; padding: 24px; border-radius: 16px; width: min(90vw, 360px); text-align: center; }
+.card h1 { margin: 0 0 8px; font-size: 22px; }
+.card p { color: #aaa; font-size: 15px; }
+.card button, .card .file {
+  display: block; width: 100%; margin-top: 12px; padding: 14px; border-radius: 10px; border: none;
+  background: #333; color: #fff; font-size: 16px; font-weight: 600;
+}
+.card #play { background: #2a7d46; }
+.card .file input { display: none; }
+.card [hidden] { display: none; }

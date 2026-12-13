@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Polished">
+<meta name="theme-color" content="#111">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<title>Polished</title>
+</head>
+<body>
+<main id="app">
+  <div id="screen-wrap"><canvas id="screen" width="160" height="144"></canvas></div>
+  <div id="pad">
+    <div id="dpad" data-dpad>
+      <span class="u"></span><span class="d"></span><span class="l"></span><span class="r"></span>
+    </div>
+    <div id="ab">
+      <div class="btn" data-key="5">B</div>
+      <div class="btn" data-key="4">A</div>
+    </div>
+    <div id="ss">
+      <div class="pill" data-key="6">SELECT</div>
+      <div class="pill" data-key="7">START</div>
+    </div>
+  </div>
+  <button id="menu-btn" aria-label="Menu">☰</button>
+</main>
+
+<div id="overlay" hidden>
+  <div class="card">
+    <h1>Polished</h1>
+    <p id="msg">Carica la ROM .gbc di Polished Crystal dal telefono.</p>
+    <button id="play" hidden>Gioca</button>
+    <label class="file">Scegli ROM<input id="rom-input" type="file" accept=".gbc,.gb,application/octet-stream"></label>
+    <button id="close" hidden>Chiudi</button>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

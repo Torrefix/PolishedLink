@@ -1,0 +1,7 @@
+# Le ROM non vanno mai nel repository
+*.gb
+*.gbc
+*.sav
+*.ss*
+SameBoy/build/
+.DS_Store
