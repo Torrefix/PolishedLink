@@ -20,6 +20,15 @@ typedef struct {
 } console_t;
 
 static console_t con[2];
+static double virt_base = -1; // < 0: ora reale; altrimenti secondi Unix all'inizio della sessione online
+static uint64_t frame_no;     // frame emulati dall'inizio della sessione
+
+time_t pl_time(time_t *t)
+{
+    time_t v = virt_base < 0 ? (time)(NULL) : (time_t)(virt_base + frame_no * 70224 / 4194304);
+    if (t) *t = v;
+    return v;
+}
 static bool linked;
 static uint8_t *boot_buf;
 static size_t boot_size;
@@ -133,6 +142,7 @@ EMSCRIPTEN_KEEPALIVE void pl_set_keys(int i, unsigned mask)
 // a turno, tenendole allineate entro un'istruzione (come libretro.c).
 EMSCRIPTEN_KEEPALIVE void pl_run_frame(void)
 {
+    frame_no++;
     console_t *a = &con[0], *b = &con[1];
     if (!b->gb) {
         while (a->ticks < FRAME_TICKS) a->ticks += GB_run(a->gb);
@@ -167,3 +177,20 @@ EMSCRIPTEN_KEEPALIVE void pl_save_clean(int i) { GB_clear_battery_dirty(con[i].g
 EMSCRIPTEN_KEEPALIVE size_t pl_state_size(int i) { return GB_get_save_state_size(con[i].gb); }
 EMSCRIPTEN_KEEPALIVE void pl_state_save(int i, uint8_t *buf) { GB_save_state_to_buffer(con[i].gb, buf); }
 EMSCRIPTEN_KEEPALIVE int pl_state_load(int i, const uint8_t *buf, size_t size) { return GB_load_state_from_buffer(con[i].gb, buf, size); }
+
+// Online: orologio virtuale (base < 0 torna all'ora reale) e seme casuale comune.
+EMSCRIPTEN_KEEPALIVE void pl_set_virtual_time(double base) { virt_base = base; frame_no = 0; }
+EMSCRIPTEN_KEEPALIVE void pl_seed(double seed) { GB_random_seed((uint64_t)seed); }
+
+// Impronta dello stato (WRAM + HRAM) per accorgersi se i due telefoni divergono.
+EMSCRIPTEN_KEEPALIVE uint32_t pl_hash(int i)
+{
+    uint32_t h = 2166136261u;
+    GB_direct_access_t areas[] = {GB_DIRECT_ACCESS_RAM, GB_DIRECT_ACCESS_HRAM};
+    for (int a = 0; a < 2; a++) {
+        size_t size; uint16_t bank;
+        uint8_t *p = GB_get_direct_access(con[i].gb, areas[a], &size, &bank);
+        for (size_t k = 0; k < size; k++) h = (h ^ p[k]) * 16777619u;
+    }
+    return h;
+}

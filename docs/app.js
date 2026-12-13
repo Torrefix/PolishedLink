@@ -31,6 +31,9 @@ async function dbSet(k, v) {
 // Fase 2: con il "cavo link" accese ci sono due console nello stesso telefono.
 // La console 2 parte da una copia del tuo salvataggio e non viene salvata.
 let M, running = false, ready = false, linkMode = false, active = 0, romData = null;
+let online = null; // sessione online in corso (vedi online.js)
+const myCon = () => (online ? online.slot : 0); // la console che è tua (e che si salva)
+const twoConsoles = () => linkMode || !!online;
 const screens = [$('screen'), $('screen2')].map((c) => {
   const ctx = c.getContext('2d');
   return { c, ctx, img: ctx.createImageData(160, 144) };
@@ -53,6 +56,9 @@ async function startGame(romBytes, link = false) {
   }
   await audioReady;
   romData = romBytes;
+  online = null;
+  document.body.classList.remove('online');
+  M._pl_set_virtual_time(-1); // ora reale
   const save = await dbGet('save');
   const rp = copyIn(romBytes);
   for (let i = 0; i < (link ? 2 : 1); i++) {
@@ -79,17 +85,26 @@ function setActive(i) {
   screens.forEach((s, j) => s.c.parentElement.classList.toggle('active', linkMode && j === i));
 }
 
-// ---------- Salvataggi (solo console 1) ----------
+// ---------- Salvataggi (solo la tua console) ----------
 let saving = false;
+function readSave(i) {
+  const n = M._pl_save_size(i);
+  const p = M._pl_alloc(n);
+  M._pl_save_write(i, p, n);
+  const data = M.HEAPU8.slice(p, p + n).buffer;
+  M._pl_free(p);
+  return data;
+}
 async function flushSave(force) {
   if (!ready || saving) return;
-  if (!force && !M._pl_save_dirty(0)) return;
+  const i = myCon();
+  if (!force && !M._pl_save_dirty(i)) return;
   saving = true;
   try {
-    M._pl_save_clean(0);
-    const n = M._pl_save_size(0);
+    M._pl_save_clean(i);
+    const n = M._pl_save_size(i);
     const p = M._pl_alloc(n);
-    M._pl_save_write(0, p, n);
+    M._pl_save_write(i, p, n);
     const data = M.HEAPU8.slice(p, p + n).buffer;
     M._pl_free(p);
     const old = await dbGet('save');
@@ -114,7 +129,7 @@ function audioUnlock() {
 }
 function pushAudio() {
   // si sente solo la console che stai comandando
-  if (linkMode) M._pl_audio_clear(1 - active);
+  if (twoConsoles()) M._pl_audio_clear(1 - active);
   const n = M._pl_audio_len(active);
   if (!n) return;
   const src = new Int16Array(M.HEAP16.buffer, M._pl_audio(active), n * 2);
@@ -136,7 +151,8 @@ function frame(t) {
   last = t;
   if (acc > 4 * speed) acc = 4 * speed; // dopo uno stallo non rincorrere
   let n = 0;
-  while (acc >= 1) {
+  if (online) n = onlineFrames(); // lockstep: avanza solo con gli input di entrambi
+  else while (acc >= 1) {
     M._pl_set_keys(0, active === 0 ? keys : 0);
     if (linkMode) M._pl_set_keys(1, active === 1 ? keys : 0);
     M._pl_run_frame();
@@ -144,12 +160,13 @@ function frame(t) {
   }
   if (n) {
     pushAudio();
-    for (let i = 0; i < (linkMode ? 2 : 1); i++) {
-      const s = screens[i];
-      s.img.data.set(new Uint8Array(M.HEAPU8.buffer, M._pl_pixels(i), 160 * 144 * 4));
-      s.ctx.putImageData(s.img, 0, 0);
-    }
+    if (online) draw(screens[0], online.slot);
+    else for (let i = 0; i < (linkMode ? 2 : 1); i++) draw(screens[i], i);
   }
+}
+function draw(s, i) {
+  s.img.data.set(new Uint8Array(M.HEAPU8.buffer, M._pl_pixels(i), 160 * 144 * 4));
+  s.ctx.putImageData(s.img, 0, 0);
 }
 function resume() {
   if (!ready || running || document.hidden || !$('sheet-wrap').hidden) return;
@@ -262,7 +279,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Tastiera (per provare sul Mac)
 const KB = { ArrowRight: 0, ArrowLeft: 1, ArrowUp: 2, ArrowDown: 3, KeyX: 4, KeyZ: 5, ShiftRight: 6, Backspace: 6, Enter: 7 };
 function onKey(e) {
-  if (!(e.code in KB)) return;
+  if (!(e.code in KB) || e.target.tagName === 'INPUT') return;
   e.preventDefault();
   audioUnlock();
   const bit = 1 << KB[e.code];
@@ -274,6 +291,7 @@ addEventListener('keydown', onKey); addEventListener('keyup', onKey);
 // ---------- Velocità ----------
 let speed = 1;
 $('speed-btn').addEventListener('click', () => {
+  if (online) return;
   speed = speed === 3 ? 1 : speed + 1;
   $('speed-btn').textContent = speed + '×';
   $('speed-btn').classList.toggle('on', speed > 1);
@@ -303,11 +321,11 @@ function when(ts) {
 async function renderSlots() {
   const box = $('slots');
   box.innerHTML = '';
-  $('slots-off').hidden = !linkMode;
+  $('slots-off').hidden = !twoConsoles();
   for (let i = 0; i < SLOTS; i++) {
     const s = await dbGet('state-' + i);
     const el = document.createElement('div');
-    el.className = 'slot' + (s ? '' : ' empty') + (linkMode ? ' off' : '');
+    el.className = 'slot' + (s ? '' : ' empty') + (twoConsoles() ? ' off' : '');
     el.innerHTML = `<div class="thumb">${s ? `<img src="${s.thumb}" alt="">` : '<span>Vuoto</span>'}</div>
       <div class="meta"><b>Slot ${i + 1}</b><small>${s ? when(s.time) : '—'}</small></div>
       <div class="acts"><button data-act="save">Salva</button><button data-act="load" ${s ? '' : 'disabled'}>Carica</button></div>`;
@@ -317,7 +335,7 @@ async function renderSlots() {
   }
 }
 async function saveState(i) {
-  if (!ready || linkMode) return;
+  if (!ready || twoConsoles()) return;
   const n = M._pl_state_size(0), p = M._pl_alloc(n);
   M._pl_state_save(0, p);
   const data = M.HEAPU8.slice(p, p + n).buffer;
@@ -327,7 +345,7 @@ async function saveState(i) {
   toast(`Salvato nello slot ${i + 1}`);
 }
 async function loadState(i) {
-  if (!ready || linkMode) return;
+  if (!ready || twoConsoles()) return;
   const s = await dbGet('state-' + i);
   if (!s) return;
   const p = copyIn(new Uint8Array(s.data));
@@ -345,11 +363,17 @@ async function openSheet() {
   $('link-sub').textContent = linkMode
     ? 'Torna a una sola console'
     : 'Prova su questo telefono: una seconda console con una copia del tuo salvataggio (non viene salvata). Tocca uno schermo per comandarla.';
+  $('online-label').textContent = online ? 'Esci dalla partita online' : 'Gioca online';
+  $('online-sub').textContent = online
+    ? 'Torni a giocare da solo. La tua partita resta salvata.'
+    : 'Lotte e scambi con un amico, ognuno dal suo telefono.';
+  $('link').hidden = !!online; $('rom-row').hidden = !!online;
   await renderSlots();
   $('sheet-wrap').hidden = false;
   requestAnimationFrame(() => $('sheet-wrap').classList.add('open'));
 }
 function closeSheet() {
+  if (!online && !$('online-panel').hidden) closeOnlinePanel();
   $('sheet-wrap').classList.remove('open');
   setTimeout(() => { $('sheet-wrap').hidden = true; resume(); }, 220);
 }
