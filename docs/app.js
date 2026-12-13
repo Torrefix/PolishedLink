@@ -1,5 +1,5 @@
 'use strict';
-// Polished – fase 1: una console, touch, audio, salvataggi.
+// Polished – una console (o due collegate col cavo link), touch, audio, salvataggi.
 
 const FPS = 4194304 / 70224; // ~59.73
 const $ = (id) => document.getElementById(id);
@@ -28,10 +28,13 @@ async function dbSet(k, v) {
 }
 
 // ---------- Core ----------
-let M, running = false, ready = false;
-const canvas = $('screen');
-const ctx2d = canvas.getContext('2d');
-const img = ctx2d.createImageData(160, 144);
+// Fase 2: con il "cavo link" accese ci sono due console nello stesso telefono.
+// La console 2 parte da una copia del tuo salvataggio e non viene salvata.
+let M, running = false, ready = false, linkMode = false, active = 0, romData = null;
+const screens = [$('screen'), $('screen2')].map((c) => {
+  const ctx = c.getContext('2d');
+  return { c, ctx, img: ctx.createImageData(160, 144) };
+});
 
 function copyIn(bytes) {
   const p = M._pl_alloc(bytes.length);
@@ -39,34 +42,54 @@ function copyIn(bytes) {
   return p;
 }
 
-async function startGame(romBytes) {
+async function startGame(romBytes, link = false) {
   const audioReady = audioInit(); // il contesto audio va creato subito, dentro il tocco
-  if (!M) M = await createCore();
-  const boot = new Uint8Array(await (await fetch('cgb_boot.bin')).arrayBuffer());
-  await audioReady;
-  M._pl_init(copyIn(boot), boot.length, copyIn(romBytes), romBytes.length, audio.ctx.sampleRate);
-  const save = await dbGet('save');
-  if (save) {
-    const p = copyIn(new Uint8Array(save));
-    M._pl_save_load(p, save.byteLength);
-    M._pl_free(p);
+  if (ready) await flushSave(false);
+  running = false; ready = false;
+  if (!M) {
+    M = await createCore();
+    const boot = new Uint8Array(await (await fetch('cgb_boot.bin')).arrayBuffer());
+    M._pl_set_boot(copyIn(boot), boot.length);
   }
-  M._pl_save_clean();
+  await audioReady;
+  romData = romBytes;
+  const save = await dbGet('save');
+  const rp = copyIn(romBytes);
+  for (let i = 0; i < (link ? 2 : 1); i++) {
+    M._pl_init(i, rp, romBytes.length, audio.ctx.sampleRate);
+    if (save) {
+      const p = copyIn(new Uint8Array(save));
+      M._pl_save_load(i, p, save.byteLength);
+      M._pl_free(p);
+    }
+    M._pl_save_clean(i);
+  }
+  M._pl_free(rp);
+  if (!link) M._pl_close(1);
+  M._pl_set_link(link ? 1 : 0);
+  linkMode = link;
+  setActive(0);
+  document.body.classList.toggle('link', link);
+  for (const s of screens) s.ctx.clearRect(0, 0, 160, 144);
   ready = true;
   resume();
 }
+function setActive(i) {
+  active = i;
+  screens.forEach((s, j) => s.c.parentElement.classList.toggle('active', linkMode && j === i));
+}
 
-// ---------- Salvataggi ----------
+// ---------- Salvataggi (solo console 1) ----------
 let saving = false;
 async function flushSave(force) {
   if (!ready || saving) return;
-  if (!force && !M._pl_save_dirty()) return;
+  if (!force && !M._pl_save_dirty(0)) return;
   saving = true;
   try {
-    M._pl_save_clean();
-    const n = M._pl_save_size();
+    M._pl_save_clean(0);
+    const n = M._pl_save_size(0);
     const p = M._pl_alloc(n);
-    M._pl_save_write(p, n);
+    M._pl_save_write(0, p, n);
     const data = M.HEAPU8.slice(p, p + n).buffer;
     M._pl_free(p);
     const old = await dbGet('save');
@@ -90,12 +113,14 @@ function audioUnlock() {
   if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume();
 }
 function pushAudio() {
-  const n = M._pl_audio_len();
+  // si sente solo la console che stai comandando
+  if (linkMode) M._pl_audio_clear(1 - active);
+  const n = M._pl_audio_len(active);
   if (!n) return;
-  const src = new Int16Array(M.HEAP16.buffer, M._pl_audio(), n * 2);
+  const src = new Int16Array(M.HEAP16.buffer, M._pl_audio(active), n * 2);
   const out = new Float32Array(n * 2);
   for (let i = 0; i < out.length; i++) out[i] = src[i] / 32768;
-  M._pl_audio_clear();
+  M._pl_audio_clear(active);
   audio.node.port.postMessage(out, [out.buffer]);
 }
 
@@ -110,14 +135,18 @@ function frame(t) {
   if (acc > 4) acc = 4; // dopo uno stallo non rincorrere
   let n = 0;
   while (acc >= 1) {
-    M._pl_set_keys(keys);
+    M._pl_set_keys(0, active === 0 ? keys : 0);
+    if (linkMode) M._pl_set_keys(1, active === 1 ? keys : 0);
     M._pl_run_frame();
     acc -= 1; n++;
   }
   if (n) {
     pushAudio();
-    img.data.set(new Uint8Array(M.HEAPU8.buffer, M._pl_pixels(), 160 * 144 * 4));
-    ctx2d.putImageData(img, 0, 0);
+    for (let i = 0; i < (linkMode ? 2 : 1); i++) {
+      const s = screens[i];
+      s.img.data.set(new Uint8Array(M.HEAPU8.buffer, M._pl_pixels(i), 160 * 144 * 4));
+      s.ctx.putImageData(s.img, 0, 0);
+    }
   }
 }
 function resume() {
@@ -132,6 +161,13 @@ function pause() {
 }
 document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
 window.addEventListener('pagehide', () => pause());
+
+// toccando uno schermo si comanda quella console
+screens.forEach((s, i) => s.c.parentElement.addEventListener('pointerdown', (e) => {
+  if (!linkMode) return;
+  e.preventDefault();
+  setActive(i);
+}));
 
 // ---------- Comandi touch ----------
 // Ogni dito "appartiene" a un controllo dal momento in cui tocca:
@@ -239,6 +275,9 @@ function showOverlay(msg, canPlay, canClose) {
   $('msg').textContent = msg;
   $('play').hidden = !canPlay;
   $('close').hidden = !canClose;
+  $('link').hidden = !ready;
+  $('link').textContent = linkMode ? 'Torna a una console' : 'Cavo link (prova su questo telefono)';
+  $('link-note').hidden = !ready || linkMode;
   $('overlay').hidden = false;
 }
 function hideOverlay() { $('overlay').hidden = true; resume(); }
@@ -266,6 +305,10 @@ $('play').addEventListener('click', async () => {
   await startGame(new Uint8Array(rom));
 });
 $('close').addEventListener('click', hideOverlay);
+$('link').addEventListener('click', async () => {
+  $('overlay').hidden = true;
+  await startGame(romData, !linkMode);
+});
 $('menu-btn').addEventListener('click', () => showOverlay('Partita in pausa.', true, false));
 
 // ---------- Avvio ----------

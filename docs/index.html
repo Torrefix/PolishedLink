@@ -16,9 +16,8 @@
 <body>
 <main id="app">
   <section id="top">
-    <div id="bezel">
-      <canvas id="screen" width="160" height="144"></canvas>
-    </div>
+    <div class="bezel"><canvas id="screen" width="160" height="144"></canvas><b>1</b></div>
+    <div class="bezel" id="bezel2"><canvas id="screen2" width="160" height="144"></canvas><b>2</b></div>
   </section>
   <section id="pad">
     <div id="dpad">
@@ -44,6 +43,8 @@
     <h1>Polished</h1>
     <p id="msg">Carica la ROM .gbc di Polished Crystal dal telefono.</p>
     <button id="play" hidden>Gioca</button>
+    <button id="link" hidden></button>
+    <p id="link-note" class="note" hidden>Accende una seconda console collegata col cavo, che parte da una copia del tuo salvataggio e non viene salvata. Tocca uno schermo per comandare quella console.</p>
     <label class="file">Scegli ROM<input id="rom-input" type="file" accept=".gbc,.gb,application/octet-stream"></label>
     <button id="close" hidden>Chiudi</button>
   </div>

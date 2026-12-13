@@ -1,5 +1,5 @@
 // Offline: prima prova la rete (così gli aggiornamenti arrivano subito), se manca usa la copia salvata.
-const VERSION = 'polished-3';
+const VERSION = 'polished-4';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'audio-worklet.js', 'core.js', 'core.wasm',
   'cgb_boot.bin', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {
