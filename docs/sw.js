@@ -1,5 +1,5 @@
 // Cache offline dell'app. Cambia VERSION a ogni rilascio.
-const VERSION = 'polished-1';
+const VERSION = 'polished-2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'audio-worklet.js', 'core.js', 'core.wasm',
   'cgb_boot.bin', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {

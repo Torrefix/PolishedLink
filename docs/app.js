@@ -134,48 +134,92 @@ document.addEventListener('visibilitychange', () => document.hidden ? pause() : 
 window.addEventListener('pagehide', () => pause());
 
 // ---------- Comandi touch ----------
-const pad = $('pad');
-const pointers = new Map();
-function keysFromPoint(x, y) {
-  const el = document.elementFromPoint(x, y);
-  if (!el) return 0;
-  const d = el.closest('[data-dpad]');
-  if (d) {
-    const r = d.getBoundingClientRect();
-    const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
-    if (Math.hypot(dx, dy) < r.width * 0.12) return 0;
-    const a = Math.atan2(dy, dx) * 180 / Math.PI; // 0 = destra, 90 = giù
-    let m = 0;
-    if (a > -67.5 && a < 67.5) m |= 1;            // destra
-    if (a > 112.5 || a < -112.5) m |= 2;          // sinistra
-    if (a > -157.5 && a < -22.5) m |= 4;          // su
-    if (a > 22.5 && a < 157.5) m |= 8;            // giù
-    return m;
-  }
-  const b = el.closest('[data-key]');
-  return b ? 1 << +b.dataset.key : 0;
+// Ogni dito "appartiene" a un controllo dal momento in cui tocca:
+// - croce: la direzione segue il dito anche se esce dal disegno (4 direzioni, con isteresi)
+// - tasti: vale il tasto più vicino entro un margine largo, e si può scivolare da uno all'altro
+const pad = $('pad'), dpad = $('dpad');
+const btns = [...pad.querySelectorAll('[data-key]')];
+const arms = [...dpad.querySelectorAll('[data-dir]')];
+const DIR_BIT = [1, 8, 2, 4]; // 0° destra, 90° giù, 180° sinistra, 270° su
+const touches = new Map();
+let touchKeys = 0, kbKeys = 0;
+
+function rectOf(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, hw: r.width / 2, hh: r.height / 2 };
 }
-function updateTouchKeys() {
+function dpadDir(t, x, y) {
+  const c = rectOf(dpad);
+  const dx = x - c.x, dy = y - c.y;
+  if (Math.hypot(dx, dy) < c.hw * 0.16) return -1; // zona morta al centro
+  const a = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  if (t.dir >= 0) {
+    const diff = Math.abs(((a - t.dir * 90 + 540) % 360) - 180);
+    if (diff < 58) return t.dir; // non cambiare direzione per piccoli scostamenti
+  }
+  return Math.round(a / 90) % 4;
+}
+function buttonAt(x, y) {
+  let best = null, bd = Infinity;
+  for (const b of btns) {
+    const c = rectOf(b), m = 16;
+    const d = Math.hypot((x - c.x) / (c.hw + m), (y - c.y) / (c.hh + m));
+    if (d < bd) { bd = d; best = b; }
+  }
+  return bd < 1.25 ? best : null;
+}
+function startsOnDpad(x, y) {
+  const c = rectOf(dpad);
+  return Math.hypot(x - c.x, y - c.y) < c.hw * 1.3 && x < innerWidth / 2;
+}
+
+// Vibrazione leggera: Android con vibrate, iPhone (iOS 18+) con il trucco dell'interruttore
+const hapLabel = document.createElement('label');
+const hapInput = document.createElement('input');
+hapInput.type = 'checkbox'; hapInput.setAttribute('switch', '');
+hapLabel.append(hapInput); hapLabel.style.display = 'none';
+document.body.append(hapLabel);
+function buzz() {
+  if (navigator.vibrate) navigator.vibrate(8);
+  else hapLabel.click();
+}
+
+function refresh() {
   let m = 0;
-  for (const v of pointers.values()) m |= v;
+  for (const t of touches.values()) {
+    if (t.kind === 'dpad' && t.dir >= 0) m |= DIR_BIT[t.dir];
+    if (t.kind === 'btn' && t.btn) m |= 1 << +t.btn.dataset.key;
+  }
+  if (m & ~touchKeys) buzz();
   touchKeys = m;
   keys = touchKeys | kbKeys;
-  for (const el of pad.querySelectorAll('[data-key]')) el.classList.toggle('on', !!(m & (1 << +el.dataset.key)));
-  const s = pad.querySelectorAll('#dpad span');
-  s[0].classList.toggle('on', !!(m & 4)); s[1].classList.toggle('on', !!(m & 8));
-  s[2].classList.toggle('on', !!(m & 2)); s[3].classList.toggle('on', !!(m & 1));
+  for (const b of btns) b.classList.toggle('on', !!(m & (1 << +b.dataset.key)));
+  for (const a of arms) a.classList.toggle('on', !!(m & DIR_BIT[+a.dataset.dir]));
 }
-let touchKeys = 0, kbKeys = 0;
-function onPointer(e) {
+function track(t, x, y) {
+  if (t.kind === 'dpad') t.dir = dpadDir(t, x, y);
+  else t.btn = buttonAt(x, y);
+}
+pad.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   audioUnlock();
-  if (e.type === 'pointerup' || e.type === 'pointercancel') pointers.delete(e.pointerId);
-  else if (e.type === 'pointerdown' || pointers.has(e.pointerId)) pointers.set(e.pointerId, keysFromPoint(e.clientX, e.clientY));
-  updateTouchKeys();
-}
-for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) pad.addEventListener(t, onPointer, { passive: false });
+  const t = startsOnDpad(e.clientX, e.clientY) ? { kind: 'dpad', dir: -1 } : { kind: 'btn', btn: null };
+  track(t, e.clientX, e.clientY);
+  touches.set(e.pointerId, t);
+  refresh();
+}, { passive: false });
+addEventListener('pointermove', (e) => {
+  const t = touches.get(e.pointerId);
+  if (!t) return;
+  track(t, e.clientX, e.clientY);
+  refresh();
+});
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => {
+  if (touches.delete(e.pointerId)) refresh();
+});
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // Tastiera (per provare sul Mac)
 const KB = { ArrowRight: 0, ArrowLeft: 1, ArrowUp: 2, ArrowDown: 3, KeyX: 4, KeyZ: 5, ShiftRight: 6, Backspace: 6, Enter: 7 };
@@ -227,7 +271,7 @@ $('menu-btn').addEventListener('click', () => showOverlay('Partita in pausa.', t
 // ---------- Avvio ----------
 (async () => {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
   const rom = await dbGet('rom');
   // serve un tocco per sbloccare l'audio, quindi mostriamo sempre "Gioca"
   showOverlay(rom ? 'Pronto.' : 'Carica la ROM .gbc di Polished Crystal dal telefono.', !!rom, false);

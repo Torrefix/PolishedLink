@@ -15,25 +15,32 @@
 </head>
 <body>
 <main id="app">
-  <div id="screen-wrap"><canvas id="screen" width="160" height="144"></canvas></div>
-  <div id="pad">
-    <div id="dpad" data-dpad>
-      <span class="u"></span><span class="d"></span><span class="l"></span><span class="r"></span>
+  <section id="top">
+    <div id="bezel">
+      <canvas id="screen" width="160" height="144"></canvas>
+    </div>
+  </section>
+  <section id="pad">
+    <div id="dpad">
+      <div class="arm" data-dir="3"></div><div class="arm" data-dir="1"></div>
+      <div class="arm" data-dir="2"></div><div class="arm" data-dir="0"></div>
+      <div class="hub"></div>
     </div>
     <div id="ab">
-      <div class="btn" data-key="5">B</div>
-      <div class="btn" data-key="4">A</div>
+      <div class="btn b" data-key="5"><span>B</span></div>
+      <div class="btn a" data-key="4"><span>A</span></div>
     </div>
     <div id="ss">
-      <div class="pill" data-key="6">SELECT</div>
-      <div class="pill" data-key="7">START</div>
+      <div class="pill" data-key="6"><i></i><span>SELECT</span></div>
+      <div class="pill" data-key="7"><i></i><span>START</span></div>
     </div>
-  </div>
-  <button id="menu-btn" aria-label="Menu">☰</button>
+  </section>
+  <button id="menu-btn" aria-label="Menu"><i></i><i></i><i></i></button>
 </main>
 
 <div id="overlay" hidden>
   <div class="card">
+    <div class="logo"></div>
     <h1>Polished</h1>
     <p id="msg">Carica la ROM .gbc di Polished Crystal dal telefono.</p>
     <button id="play" hidden>Gioca</button>
