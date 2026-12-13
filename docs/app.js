@@ -271,7 +271,12 @@ $('menu-btn').addEventListener('click', () => showOverlay('Partita in pausa.', t
 // ---------- Avvio ----------
 (async () => {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
-  if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+    // quando arriva una versione nuova dell'app, ricarica subito (solo se non si sta giocando)
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !ready) location.reload(); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  }
   const rom = await dbGet('rom');
   // serve un tocco per sbloccare l'audio, quindi mostriamo sempre "Gioca"
   showOverlay(rom ? 'Pronto.' : 'Carica la ROM .gbc di Polished Crystal dal telefono.', !!rom, false);
